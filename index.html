@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mini Web Editor</title>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+*{box-sizing:border-box}
+html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+body{-webkit-user-select:none;user-select:none;margin:0;height:100vh;display:flex;flex-direction:column;background:#111;color:#eee;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+textarea{-webkit-user-select:text;user-select:text;touch-action:pan-y}
+header{height:56px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid #292929}
+.brand{font-weight:650;letter-spacing:.2px}
+.actions{display:flex;gap:8px;position:relative}
+button{border:1px solid #333;background:#1d1d1d;color:#eee;border-radius:7px;padding:8px 12px;cursor:pointer;font-size:12px}
+button:hover{background:#2b2b2b}
+.primary{background:#eee;color:#111;border-color:#eee}
+.primary:hover{background:#d8d8d8}
+.ie-popover{position:absolute;right:0;top:calc(100% + 8px);width:200px;padding:8px;background:#202020;border:1px solid #3a3a3a;border-radius:10px;box-shadow:0 12px 32px #0009;z-index:30;color:#eee}
+.ie-popover[hidden]{display:none}
+.ie-item{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:7px;background:transparent;color:#eee;font-size:13px;cursor:pointer;text-align:left}
+.ie-item:hover{background:#2b2b2b}
+.ie-item svg{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ie-hint{padding:6px 12px 4px;font-size:11px;color:#777;line-height:1.4}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.tabs{height:44px;position:relative;z-index:5;display:flex;align-items:stretch;gap:4px;padding:0 12px;border-bottom:1px solid #292929}
+.tab{border:0;border-radius:0;background:transparent;color:#888;padding:0 16px;border-bottom:2px solid transparent}
+.tab.active{color:#fff;border-bottom-color:#eee;background:#191919}
+.tab-tools{position:relative;margin-left:auto;display:flex;align-items:center;gap:3px;padding-left:8px}
+.tool-divider{width:1px;height:18px;background:#333;margin:0 5px}
+.icon-btn{width:34px;height:34px;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#999;border-radius:6px}
+.icon-btn:hover{background:#252525;color:#fff}.icon-btn:disabled{opacity:.3;cursor:default}.icon-btn:disabled:hover{background:transparent;color:#999}
+.icon-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.editor-wrap{flex:1;min-height:0;display:flex;flex-direction:column;background:#151515}
+.editor-pane{flex:1;min-height:0;display:flex;overflow:hidden;background:#151515}
+.editor-pane[hidden]{display:none}
+
+/* 行号栏：固定字号，行高由 JS 与对应 textarea 同步。 */
+.line-gutter{position:relative;flex:0 0 auto;width:clamp(30px,4.5vw,42px);padding:13px 7px 13px 3px;overflow:hidden;text-align:right;background:#121212;border-right:1px solid #292929;color:#666;font:12px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;user-select:none}
+.line-number-list{position:absolute;top:13px;left:0;right:0;will-change:transform}
+.line-number-list span{display:flex;align-items:flex-start;justify-content:flex-end;box-sizing:border-box;height:20px;min-height:20px;line-height:1;white-space:pre}
+
+.settings-popover{position:absolute;right:0;top:calc(100% + 8px);width:238px;padding:14px;background:#202020;border:1px solid #3a3a3a;border-radius:10px;box-shadow:0 12px 32px #0009;z-index:20;color:#eee}.settings-popover[hidden]{display:none}.settings-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:13px;font-weight:650}.settings-close{width:28px;height:28px;padding:0;font-size:18px;line-height:1}.setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #333;font-size:12px}.size-controls{display:flex;align-items:center;gap:10px}.size-controls button{width:28px;height:28px;padding:0;font-size:17px}.size-value{min-width:34px;text-align:center;font-variant-numeric:tabular-nums}.switch{appearance:none;width:34px;height:19px;border-radius:20px;background:#555;position:relative;cursor:pointer;flex-shrink:0}.switch:checked{background:#eee}.switch:before{content:"";position:absolute;width:15px;height:15px;left:2px;top:2px;border-radius:50%;background:#fff;transition:transform .15s}.switch:checked:before{transform:translateX(15px);background:#111}
+textarea{-webkit-appearance:none;appearance:none;display:block;flex:1;min-width:0;width:0;height:100%;resize:none;border:0;outline:0;background:#151515;color:#ddd;padding:13px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:20px;tab-size:2;white-space:pre;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
+footer{height:28px;flex-shrink:0;border-top:1px solid #292929;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#777;font-size:11px}
+@media(max-width:600px){header{padding:0 10px}.brand{font-size:13px}.actions{gap:5px}button{padding:7px 9px}.tabs{padding:0 5px;gap:1px}.tab{padding:0 10px}.tab-tools{gap:0;padding-left:2px}.icon-btn{width:30px;height:32px}.tool-divider{margin:0 2px}.line-gutter{width:32px;padding-left:2px;padding-right:6px}textarea{padding:13px 10px}}
+
+/* 全屏预览：覆盖整个可视窗口，不显示导航栏或关闭按钮。 */
+.preview-fullscreen{position:fixed;inset:0;width:100vw;height:100dvh;z-index:9999;background:#fff;display:none;overflow:hidden;touch-action:pan-y}
+.preview-fullscreen.is-open{display:block}
+.preview-fullscreen iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.preview-close-btn{position:absolute;z-index:2;top:calc(env(safe-area-inset-top, 0px) + 12px);right:calc(env(safe-area-inset-right, 0px) + 12px);min-height:40px;padding:8px 14px;border:1px solid #d1d5db;border-radius:999px;background:rgba(17,24,39,.88);color:#fff;font-size:14px;line-height:1;box-shadow:0 2px 10px #0002}
+.preview-swipe-zone{position:fixed;z-index:10001;top:0;right:0;width:35vw;height:35vh;pointer-events:none;touch-action:pan-y}
+.preview-fullscreen.is-open+.preview-swipe-zone{pointer-events:auto}
+
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">◈ &nbsp;Mini Web Editor</div>
+  <div class="actions">
+    <button id="clearBtn" type="button" aria-label="清空并恢复三个预设">清空</button>
+    <button class="primary" id="ieBtn" type="button" aria-expanded="false" aria-haspopup="true">导入 / 导出</button>
+    <section class="ie-popover" id="iePopover" hidden aria-label="导入导出">
+      <div class="ie-hint">支持 .html / .css / .js</div>
+      <button class="ie-item" id="importBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg>
+        <span>导入文件</span>
+      </button>
+      <button class="ie-item" id="exportBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 5h14"/></svg>
+        <span>导出 ZIP</span>
+      </button>
+    </section>
+    <input type="file" id="importInput" accept=".html,.htm,.css,.js,text/html,text/css,text/javascript,application/javascript" hidden>
+  </div>
+</header>
+<main>
+  <nav class="tabs">
+    <button class="tab active" data-tab="html">HTML</button>
+    <button class="tab" data-tab="css">CSS</button>
+    <button class="tab" data-tab="js">JavaScript</button>
+    <div class="tab-tools" aria-label="编辑操作">
+      <span class="tool-divider" aria-hidden="true"></span>
+      <button class="icon-btn" id="undoBtn" type="button" title="撤销" aria-label="撤销"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14h-1"/></svg></button>
+      <button class="icon-btn" id="redoBtn" type="button" title="重做" aria-label="重做"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0 0 14h1"/></svg></button>
+      <button class="icon-btn" id="copyBtn" type="button" title="复制" aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
+      <button class="icon-btn" id="pasteBtn" type="button" title="粘贴" aria-label="粘贴"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 11h6M9 15h6"/></svg></button>
+      <button class="icon-btn" id="settingsBtn" type="button" title="编辑器设置" aria-label="编辑器设置" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 4v4M15 10v4M10 16v4"/></svg></button>
+      <section class="settings-popover" id="settingsPopover" hidden aria-label="编辑器设置">
+        <div class="settings-head"><span>编辑器设置</span><button class="icon-btn settings-close" id="closeSettingsBtn" type="button" aria-label="关闭">×</button></div>
+        <div class="setting-row"><span>字体大小</span><div class="size-controls"><button id="fontMinus" type="button" aria-label="减小字体">−</button><span class="size-value" id="fontSizeValue">12 px</span><button id="fontPlus" type="button" aria-label="增大字体">＋</button></div></div>
+        <label class="setting-row" for="pinchToggle"><span>双指缩放</span><input class="switch" id="pinchToggle" type="checkbox" checked></label>
+        <label class="setting-row" for="wrapToggle"><span>自动换行</span><input class="switch" id="wrapToggle" type="checkbox" checked></label>
+      </section>
+    </div>
+  </nav>
+  <section class="editor-wrap">
+    <div class="editor-pane" data-editor="html"><div class="line-gutter" aria-hidden="true" id="htmlLines"></div><textarea id="htmlEditor" spellcheck="false" wrap="off"><div class="card">
+  <h1>你好，世界 👋</h1>
+  <p>这是一个网页 App。</p>
+  <button id="helloBtn">点击试试</button>
+</div></textarea></div>
+    <div class="editor-pane" data-editor="css" hidden><div class="line-gutter" aria-hidden="true" id="cssLines"></div><textarea id="cssEditor" spellcheck="false" wrap="off">body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: sans-serif;
+  background: #f3f4f6;
+}
+
+.card {
+  padding: 32px;
+  border-radius: 16px;
+  background: white;
+  text-align: center;
+  box-shadow: 0 8px 30px #0001;
+}
+
+button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #111;
+  color: white;
+  cursor: pointer;
+}</textarea></div>
+    <div class="editor-pane" data-editor="js" hidden><div class="line-gutter" aria-hidden="true" id="jsLines"></div><textarea id="jsEditor" spellcheck="false" wrap="off">document.getElementById("helloBtn").addEventListener("click", () => {
+  alert("运行成功！");
+});</textarea></div>
+  </section>
+</main>
+<div class="preview-fullscreen" id="previewFullscreen" aria-hidden="true"><button class="preview-close-btn" id="previewCloseBtn" type="button" aria-label="关闭预览">关闭预览</button><iframe id="previewFrame" title="网页全屏预览" sandbox="allow-scripts allow-forms allow-modals"></iframe></div>
+<div class="preview-swipe-zone" id="previewSwipeZone" aria-hidden="true"></div>
+<footer><span id="charCount">总字符数：0</span><span id="lineCount">总行数：0</span></footer>
+<script>
+document.addEventListener('contextmenu',event=>event.preventDefault());
+
+const editors={
+  html:document.getElementById('htmlEditor'),
+  css:document.getElementById('cssEditor'),
+  js:document.getElementById('jsEditor')
+};
+
+// 启动时的三个预设内容作为“清空恢复”基准；后续编辑、导入和导出都不会改写它。
+const PRESET_CONTENT=Object.freeze({
+  html:editors.html.value,
+  css:editors.css.value,
+  js:editors.js.value
+});
+
+
+// 右上角 35% 区域向左侧滑：打开全屏预览；预览中在同一区域再次向左侧滑：关闭。
+// 开关共用完全相同的方向与阈值，避免关闭手势反向或误触失效。
+const previewOverlay=document.getElementById('previewFullscreen');
+const previewFrame=document.getElementById('previewFrame');
+const previewSwipeZone=document.getElementById('previewSwipeZone');
+let previewOpen=false;
+let previewTouchStart=null;
+let previewUpdateQueued=false;
+
+function buildPreviewDocument(){
+  const html=editors.html.value;
+  const css=editors.css.value;
+  const js=editors.js.value;
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>'+css.replace(/<\/style/gi,'<\\/style')+'</style></head><body>'+html+'<script>'+js.replace(/<\/script/gi,'<\\/script')+'<\/script></body></html>';
+}
+function refreshPreview(){
+  previewFrame.srcdoc=buildPreviewDocument();
+}
+function setPreviewOpen(open){
+  previewOpen=!!open;
+  previewOverlay.classList.toggle('is-open',previewOpen);
+  previewOverlay.setAttribute('aria-hidden',String(!previewOpen));
+  document.body.style.overflow=previewOpen?'hidden':'';
+  if(previewOpen)refreshPreview();
+}
+document.getElementById('previewCloseBtn').addEventListener('click',()=>setPreviewOpen(false));
+function queuePreviewRefresh(){
+  if(!previewOpen||previewUpdateQueued)return;
+  previewUpdateQueued=true;
+  requestAnimationFrame(()=>{
+    previewUpdateQueued=false;
+    refreshPreview();
+  });
+}
+previewSwipeZone.addEventListener('touchstart',event=>{
+  if(event.touches.length!==1)return;
+  const touch=event.touches[0];
+  previewTouchStart={x:touch.clientX,y:touch.clientY,time:Date.now()};
+},{passive:true});
+previewSwipeZone.addEventListener('touchend',event=>{
+  if(!previewTouchStart||!event.changedTouches.length){previewTouchStart=null;return;}
+  const touch=event.changedTouches[0];
+  const dx=touch.clientX-previewTouchStart.x;
+  const dy=touch.clientY-previewTouchStart.y;
+  const elapsed=Date.now()-previewTouchStart.time;
+  // 始终识别从右向左的侧滑；竖向滚动、轻触和慢拖不触发。
+  if(dx<=-55&&Math.abs(dx)>Math.abs(dy)*1.25&&elapsed<900){
+    setPreviewOpen(!previewOpen);
+  }
+  previewTouchStart=null;
+},{passive:true});
+previewSwipeZone.addEventListener('touchcancel',()=>{previewTouchStart=null;},{passive:true});
+// 关闭状态下手势区域保持完全透明且不拦截页面控件，由 document 被动监听识别起点。
+document.addEventListener('touchstart',event=>{
+  if(previewOpen||event.touches.length!==1)return;
+  const touch=event.touches[0];
+  if(touch.clientX>=window.innerWidth*.65&&touch.clientY<=window.innerHeight*.35){
+    previewTouchStart={x:touch.clientX,y:touch.clientY,time:Date.now()};
+  }
+},{passive:true});
+document.addEventListener('touchend',event=>{
+  if(previewOpen||!previewTouchStart||!event.changedTouches.length)return;
+  const touch=event.changedTouches[0];
+  const dx=touch.clientX-previewTouchStart.x;
+  const dy=touch.clientY-previewTouchStart.y;
+  const elapsed=Date.now()-previewTouchStart.time;
+  if(dx<=-55&&Math.abs(dx)>Math.abs(dy)*1.25&&elapsed<900)setPreviewOpen(true);
+  previewTouchStart=null;
+},{passive:true});
+document.addEventListener('touchcancel',()=>{previewTouchStart=null;},{passive:true});
+Object.values(editors).forEach(editor=>editor.addEventListener('input',queuePreviewRefresh));
+
+// 通过与 textarea 同宽、同字体的隐藏测量层计算每个逻辑行实际占用的视觉行数。
+// 行号仍按逻辑行显示；长行换出的续行只增加该行号的占位高度，不生成新号码。
+const wrapMeasure=document.createElement('div');
+wrapMeasure.setAttribute('aria-hidden','true');
+Object.assign(wrapMeasure.style,{position:'fixed',left:'-100000px',top:'0',visibility:'hidden',pointerEvents:'none',margin:'0',border:'0',padding:'0',height:'auto',overflow:'visible'});
+document.body.appendChild(wrapMeasure);
+let autoWrap=true;
+let measureQueued=false;
+const pendingLineUpdates=new Set();
+
+function applyWrapStyles(enabled){
+  autoWrap=!!enabled;
+  Object.values(editors).forEach(editor=>{
+    editor.wrap=autoWrap?'soft':'off';
+    editor.style.whiteSpace=autoWrap?'pre-wrap':'pre';
+    editor.style.overflowWrap=autoWrap?'anywhere':'normal';
+  });
+}
+
+function syncLineNumbers(key){
+  const editor=editors[key];
+  const list=document.querySelector('#'+key+'Lines .line-number-list');
+  if(list) list.style.transform=`translate3d(0,${-editor.scrollTop}px,0)`;
+}
+
+// 缓存每次测量得到的行高，供缩放时把「当前行」锚回视口同一位置。
+const lineMetrics={};
+
+function lineTopPx(key,lineIndex){
+  const m=lineMetrics[key];
+  if(!m)return Math.max(0,lineIndex)*20;
+  let top=0;
+  const n=Math.min(Math.max(0,lineIndex),m.rowHeights.length);
+  for(let i=0;i<n;i++)top+=m.rowHeights[i]*m.lineHeight;
+  return top;
+}
+
+function lineIndexAtY(key,y){
+  const m=lineMetrics[key];
+  if(!m||!m.rowHeights.length)return Math.max(0,Math.floor(y/20));
+  let acc=0;
+  for(let i=0;i<m.rowHeights.length;i++){
+    const h=m.rowHeights[i]*m.lineHeight;
+    if(y<acc+h)return i;
+    acc+=h;
+  }
+  return m.rowHeights.length-1;
+}
+
+function logicalLineAtCaret(editor){
+  return editor.value.slice(0,editor.selectionStart).split('\n').length-1;
+}
+
+// 缩放锚定：记录逻辑行号 + 该行顶部相对视口顶部的像素偏移，缩放后滚回同一相对位置。
+let zoomAnchor=null;
+
+function captureZoomAnchor(key,contentY){
+  const editor=editors[key];
+  if(!editor)return;
+  let lineIndex;
+  // 有焦点时优先锚在光标所在逻辑行；双指缩放可传入触点中点对应的内容 Y。
+  if(contentY==null&&document.activeElement===editor){
+    lineIndex=logicalLineAtCaret(editor);
+  }else{
+    const y=contentY!=null?contentY:editor.scrollTop+editor.clientHeight*0.35;
+    lineIndex=lineIndexAtY(key,y);
+  }
+  const top=lineTopPx(key,lineIndex);
+  zoomAnchor={key,lineIndex,offsetInViewport:top-editor.scrollTop};
+}
+
+function restoreZoomAnchor(){
+  if(!zoomAnchor)return;
+  const{key,lineIndex,offsetInViewport}=zoomAnchor;
+  const editor=editors[key];
+  if(!editor)return;
+  const top=lineTopPx(key,lineIndex);
+  editor.scrollTop=Math.max(0,top-offsetInViewport);
+  syncLineNumbers(key);
+}
+
+function updateLineNumbers(key){
+  const editor=editors[key];
+  const gutter=document.getElementById(key+'Lines');
+  const oldTop=editor.scrollTop;
+  const lineHeight=parseFloat(getComputedStyle(editor).lineHeight)||20;
+  const style=getComputedStyle(editor);
+  const lines=editor.value.split('\n');
+  let rowHeights=lines.map(()=>1);
+  // display:none 的面板 clientWidth 为 0，按 0 宽测量会得到错误的折行高度。
+  // 仅在编辑区有真实内容宽度时做换行测量；否则保持每逻辑行高度 1，等显示后再测。
+  const contentWidth=editor.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  if(autoWrap && contentWidth>=8){
+    Object.assign(wrapMeasure.style,{width:contentWidth+'px',fontFamily:style.fontFamily,fontSize:style.fontSize,fontWeight:style.fontWeight,fontStyle:style.fontStyle,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,tabSize:style.tabSize,whiteSpace:'pre-wrap',overflowWrap:'anywhere',wordBreak:'normal'});
+    wrapMeasure.innerHTML='';
+    const fragment=document.createDocumentFragment();
+    for(const value of lines){
+      const row=document.createElement('div');
+      row.style.cssText='display:block;box-sizing:content-box;margin:0;padding:0;border:0;min-height:'+lineHeight+'px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;';
+      // 空行用零宽字符保留一个完整行盒；非空行保留空格和制表符参与排版。
+      row.textContent=value.length?value:'\u200b';
+      fragment.appendChild(row);
+    }
+    wrapMeasure.appendChild(fragment);
+    rowHeights=Array.from(wrapMeasure.children,row=>Math.max(1,Math.ceil((row.getBoundingClientRect().height-0.5)/lineHeight)));
+  }
+  lineMetrics[key]={rowHeights,lineHeight};
+  const list=document.createElement('div');
+  list.className='line-number-list';
+  lines.forEach((_,i)=>{
+    const number=document.createElement('span');
+    number.textContent=String(i+1).padStart(2,'0');
+    number.style.height=(rowHeights[i]*lineHeight)+'px';
+    number.style.minHeight=(rowHeights[i]*lineHeight)+'px';
+    number.style.lineHeight=lineHeight+'px';
+    list.appendChild(number);
+  });
+  gutter.replaceChildren(list);
+  // 重建号码栏不改变 textarea 的滚动位置，避免编辑时视口跳动。
+  if(editor.scrollTop!==oldTop)editor.scrollTop=oldTop;
+  syncLineNumbers(key);
+}
+
+function scheduleLineNumberUpdate(key){
+  pendingLineUpdates.add(key);
+  if(measureQueued)return;
+  measureQueued=true;
+  requestAnimationFrame(()=>{
+    measureQueued=false;
+    const keys=Array.from(pendingLineUpdates);
+    pendingLineUpdates.clear();
+    keys.forEach(updateLineNumbers);
+  });
+}
+
+const MIN_CODE_SIZE=12,MAX_CODE_SIZE=28;
+let sharedCodeSize=12;
+const lineHeightFor=size=>Math.round(size*1.65);
+
+function applyEditorZoom(size,options){
+  const opts=options||{};
+  // 双指缩放可能得到小数，统一四舍五入为整数后再钳制到 [12, 28]
+  const clamped=Math.max(MIN_CODE_SIZE,Math.min(MAX_CODE_SIZE,Math.round(size)));
+  // 字号未变则无需重锚
+  const sizeChanged=clamped!==sharedCodeSize;
+  if(opts.captureAnchor&&sizeChanged){
+    captureZoomAnchor(opts.anchorKey||active,opts.contentY);
+  }
+  sharedCodeSize=clamped;
+  const lineHeight=lineHeightFor(clamped);
+  document.getElementById('fontSizeValue').textContent=clamped+' px';
+
+  // HTML、CSS、JavaScript 三个编辑区共用同一个字号和行高。
+  Object.entries(editors).forEach(([key,editor])=>{
+    editor.style.fontSize=clamped+'px';
+    editor.style.lineHeight=lineHeight+'px';
+  });
+  // 强制一次布局，避免读到旧的 clientWidth / 行盒高度（字号变化后滚动条出现会改内容宽）。
+  Object.values(editors).forEach(editor=>{ void editor.offsetHeight; });
+  // 缩放路径同步测量，才能立刻按新行高恢复锚定行。
+  Object.keys(editors).forEach(updateLineNumbers);
+  if(zoomAnchor)restoreZoomAnchor();
+}
+
+// 与开关初始 checked 状态对齐：先写入真实换行样式，再测行号，避免「测量按换行、文本不换行」。
+applyWrapStyles(document.getElementById('wrapToggle').checked);
+
+Object.entries(editors).forEach(([key,editor])=>{
+  editor.addEventListener('input',()=>updateLineNumbers(key));
+  editor.addEventListener('scroll',()=>syncLineNumbers(key));
+});
+applyEditorZoom(sharedCodeSize);
+
+const resizeObserver=new ResizeObserver(()=>Object.keys(editors).forEach(scheduleLineNumberUpdate));
+Object.values(editors).forEach(editor=>resizeObserver.observe(editor));
+window.addEventListener('resize',()=>Object.keys(editors).forEach(scheduleLineNumberUpdate));
+
+const settingsPopover=document.getElementById('settingsPopover');
+const settingsBtn=document.getElementById('settingsBtn');
+function setSettingsOpen(open){settingsPopover.hidden=!open;settingsBtn.setAttribute('aria-expanded',String(open));}
+settingsBtn.addEventListener('click',()=>setSettingsOpen(settingsPopover.hidden));
+document.getElementById('closeSettingsBtn').addEventListener('click',()=>setSettingsOpen(false));
+document.addEventListener('pointerdown',event=>{
+  if(!settingsPopover.hidden&&!settingsPopover.contains(event.target)&&!settingsBtn.contains(event.target))setSettingsOpen(false);
+  if(!iePopover.hidden&&!iePopover.contains(event.target)&&!ieBtn.contains(event.target))setIeOpen(false);
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){
+    setSettingsOpen(false);
+    setIeOpen(false);
+    if(previewOpen)setPreviewOpen(false);
+  }
+});
+document.getElementById('fontMinus').addEventListener('click',()=>applyEditorZoom(sharedCodeSize-1,{captureAnchor:true,anchorKey:active}));
+document.getElementById('fontPlus').addEventListener('click',()=>applyEditorZoom(sharedCodeSize+1,{captureAnchor:true,anchorKey:active}));
+document.getElementById('wrapToggle').addEventListener('change',event=>{
+  applyWrapStyles(event.target.checked);
+  Object.keys(editors).forEach(updateLineNumbers);
+});
+
+// 在任意一个编辑区双指缩放，都会同步调整三个标签的字体大小。
+Object.entries(editors).forEach(([key,editor])=>{
+  let pinchStartDistance=0;
+  let pinchStartSize=sharedCodeSize;
+  const distance=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+
+  editor.addEventListener('touchstart',event=>{
+    if(document.getElementById('pinchToggle').checked&&event.touches.length===2){
+      pinchStartDistance=distance(event.touches[0],event.touches[1]);
+      pinchStartSize=sharedCodeSize;
+      // 双指中点对应的内容坐标：缩放手势期间始终锚在这一行
+      const rect=editor.getBoundingClientRect();
+      const midY=(event.touches[0].clientY+event.touches[1].clientY)/2;
+      const contentY=editor.scrollTop+(midY-rect.top);
+      captureZoomAnchor(key,contentY);
+    }
+  },{passive:true});
+
+  editor.addEventListener('touchmove',event=>{
+    if(!document.getElementById('pinchToggle').checked||event.touches.length!==2||!pinchStartDistance)return;
+    event.preventDefault();
+    const currentDistance=distance(event.touches[0],event.touches[1]);
+    // 手势开始时已 capture，这里只改字号并恢复同一行
+    applyEditorZoom(pinchStartSize*(currentDistance/pinchStartDistance));
+  },{passive:false});
+
+  editor.addEventListener('touchend',event=>{
+    if(event.touches.length<2){
+      pinchStartDistance=0;
+      zoomAnchor=null;
+    }
+  },{passive:true});
+  editor.addEventListener('touchcancel',()=>{pinchStartDistance=0;zoomAnchor=null;},{passive:true});
+});
+
+let active='html';
+
+// 每个标签维护独立的历史栈，互不共享，也不调用浏览器 textarea 的原生撤销栈。
+const HISTORY_LIMIT=300;
+const editHistory={
+  html:{items:[{value:editors.html.value,start:0,end:0}],index:0},
+  css:{items:[{value:editors.css.value,start:0,end:0}],index:0},
+  js:{items:[{value:editors.js.value,start:0,end:0}],index:0}
+};
+
+function updateHistoryButtons(){
+  const history=editHistory[active];
+  document.getElementById('undoBtn').disabled=history.index<=0;
+  document.getElementById('redoBtn').disabled=history.index>=history.items.length-1;
+}
+
+function recordEditorChange(key){
+  const editor=editors[key];
+  const history=editHistory[key];
+  const last=history.items[history.index];
+  if(last && last.value===editor.value){
+    // 内容没变时只更新光标位置，不制造空历史记录。
+    last.start=editor.selectionStart;
+    last.end=editor.selectionEnd;
+    return;
+  }
+  history.items=history.items.slice(0,history.index+1);
+  history.items.push({value:editor.value,start:editor.selectionStart,end:editor.selectionEnd});
+  if(history.items.length>HISTORY_LIMIT)history.items.shift();
+  history.index=history.items.length-1;
+  if(key===active)updateHistoryButtons();
+}
+
+function restoreEditorHistory(key,direction){
+  const editor=editors[key];
+  const history=editHistory[key];
+  const next=history.index+direction;
+  if(next<0||next>=history.items.length)return;
+  history.index=next;
+  const state=history.items[next];
+  editor.value=state.value;
+  editor.focus();
+  const start=Math.min(state.start,editor.value.length);
+  const end=Math.min(state.end,editor.value.length);
+  editor.setSelectionRange(start,end);
+  updateLineNumbers(key);
+  updateStats();
+  updateHistoryButtons();
+}
+
+document.getElementById('undoBtn').addEventListener('click',()=>restoreEditorHistory(active,-1));
+document.getElementById('redoBtn').addEventListener('click',()=>restoreEditorHistory(active,1));
+
+function updateStats(){
+  const value=editors[active].value;
+  document.getElementById('charCount').textContent=`总字符数：${Array.from(value).length}`;
+  document.getElementById('lineCount').textContent=`总行数：${value.length===0?0:value.split('\n').length}`;
+}
+Object.entries(editors).forEach(([key,editor])=>{
+  editor.addEventListener('input',()=>{
+    recordEditorChange(key);
+    updateStats();
+  });
+  // 拦截浏览器原生撤销/重做快捷键，统一走当前标签自己的历史栈。
+  editor.addEventListener('keydown',event=>{
+    const mod=event.ctrlKey||event.metaKey;
+    if(!mod||event.altKey)return;
+    const keyName=event.key.toLowerCase();
+    if(keyName==='z'){
+      event.preventDefault();
+      restoreEditorHistory(key,event.shiftKey?1:-1);
+    }else if(keyName==='y'){
+      event.preventDefault();
+      restoreEditorHistory(key,1);
+    }
+  });
+});
+updateStats();
+updateHistoryButtons();
+
+document.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{
+  active=tab.dataset.tab;
+  updateStats();
+  document.querySelectorAll('.editor-pane').forEach(pane=>pane.hidden=pane.dataset.editor!==active);
+  document.querySelectorAll('.tab').forEach(item=>item.classList.toggle('active',item===tab));
+  updateLineNumbers(active);
+  updateHistoryButtons();
+}));
+
+const currentEditor=()=>editors[active];
+document.getElementById('copyBtn').addEventListener('click',async()=>{
+  const editor=currentEditor();
+  const selected=editor.value.slice(editor.selectionStart,editor.selectionEnd);
+  if(!selected)return;
+  try{await navigator.clipboard.writeText(selected);}
+  catch{editor.focus();document.execCommand('copy');}
+});
+document.getElementById('pasteBtn').addEventListener('click',async()=>{
+  const editor=currentEditor();
+  try{
+    const value=await navigator.clipboard.readText();
+    editor.focus();
+    editor.setRangeText(value,editor.selectionStart,editor.selectionEnd,'end');
+    editor.dispatchEvent(new Event('input',{bubbles:true}));
+  }catch{
+    editor.focus();document.execCommand('paste');
+  }
+});
+Object.values(editors).forEach(editor=>{
+  editor.addEventListener('keydown',event=>{
+    if(event.key==='Tab'){
+      event.preventDefault();
+      editor.setRangeText('  ',editor.selectionStart,editor.selectionEnd,'end');
+      editor.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+  });
+});
+
+// —— 导入 / 导出 ——
+const ieBtn=document.getElementById('ieBtn');
+const iePopover=document.getElementById('iePopover');
+const importInput=document.getElementById('importInput');
+
+function setIeOpen(open){
+  iePopover.hidden=!open;
+  ieBtn.setAttribute('aria-expanded',String(open));
+}
+ieBtn.addEventListener('click',()=>setIeOpen(iePopover.hidden));
+
+// iOS 等浏览器可能在系统保存/下载面板期间挂起页面；返回页面时
+// 收起导入导出菜单，并让界面展示状态与内存中的预览状态重新对齐。
+function restoreEditorUiAfterFileOperation(){
+  // 文件选择/保存界面返回时只收起导入导出菜单；预览状态只由 setPreviewOpen 管理，
+  // 避免用旧的布尔值直接覆盖 DOM 状态。
+  setIeOpen(false);
+}
+window.addEventListener('pageshow',restoreEditorUiAfterFileOperation);
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')restoreEditorUiAfterFileOperation();
+});
+
+document.getElementById('importBtn').addEventListener('click',()=>{
+  setIeOpen(false);
+  importInput.value='';
+  importInput.click();
+});
+
+function setEditorContent(key,text){
+  const editor=editors[key];
+  editor.value=text;
+  editor.setSelectionRange(0,0);
+  // 重置该标签历史栈，把导入内容当作新起点
+  editHistory[key]={items:[{value:text,start:0,end:0}],index:0};
+  updateLineNumbers(key);
+  if(key===active){
+    updateStats();
+    updateHistoryButtons();
+  }
+}
+
+/** 从 HTML 中拆出 body 内容、内联 <style>、内联 <script>（无 src） */
+function splitHtmlDocument(source){
+  const parser=new DOMParser();
+  const doc=parser.parseFromString(source,'text/html');
+
+  // 所有 <style>（head / body 均可）
+  const cssParts=[];
+  doc.querySelectorAll('style').forEach(el=>{
+    const t=(el.textContent||'').trim();
+    if(t) cssParts.push(t);
+    el.remove();
+  });
+
+  // 内联 <script>（跳过带 src 的外部脚本）
+  const jsParts=[];
+  doc.querySelectorAll('script').forEach(el=>{
+    if(el.getAttribute('src')) return;
+    const t=(el.textContent||'').trim();
+    if(t) jsParts.push(t);
+    el.remove();
+  });
+
+  // 去掉 style/script 后的 body 内容作为 HTML 编辑区
+  // 不把整份源码回填：否则已拆出的 CSS/JS 会再次出现在 HTML 里
+  let html='';
+  if(doc.body){
+    html=doc.body.innerHTML.replace(/^\s+|\s+$/g,'');
+  }
+
+  return{
+    html,
+    css:cssParts.join('\n\n'),
+    js:jsParts.join('\n\n')
+  };
+}
+
+importInput.addEventListener('change',async()=>{
+  const file=importInput.files&&importInput.files[0];
+  if(!file)return;
+  const name=(file.name||'').toLowerCase();
+  let text='';
+  try{
+    text=await file.text();
+  }catch(err){
+    alert('读取文件失败：'+(err&&err.message?err.message:String(err)));
+    return;
+  }
+
+  if(name.endsWith('.css')){
+    setEditorContent('css',text);
+    // 切到 CSS 标签
+    document.querySelector('.tab[data-tab="css"]').click();
+  }else if(name.endsWith('.js')){
+    setEditorContent('js',text);
+    document.querySelector('.tab[data-tab="js"]').click();
+  }else if(name.endsWith('.html')||name.endsWith('.htm')){
+    const parts=splitHtmlDocument(text);
+    setEditorContent('html',parts.html);
+    if(parts.css)setEditorContent('css',parts.css);
+    if(parts.js)setEditorContent('js',parts.js);
+    document.querySelector('.tab[data-tab="html"]').click();
+  }else{
+    // 按 MIME 再兜底一次
+    const type=(file.type||'').toLowerCase();
+    if(type.includes('css')){
+      setEditorContent('css',text);
+      document.querySelector('.tab[data-tab="css"]').click();
+    }else if(type.includes('javascript')||type.includes('ecmascript')){
+      setEditorContent('js',text);
+      document.querySelector('.tab[data-tab="js"]').click();
+    }else if(type.includes('html')){
+      const parts=splitHtmlDocument(text);
+      setEditorContent('html',parts.html);
+      if(parts.css)setEditorContent('css',parts.css);
+      if(parts.js)setEditorContent('js',parts.js);
+      document.querySelector('.tab[data-tab="html"]').click();
+    }else{
+      alert('不支持的文件类型，请选择 .html / .css / .js 文件');
+    }
+  }
+});
+
+async function downloadBlob(blob,filename){
+  // 优先使用 File System Access API，让用户选择保存位置
+  if(window.showSaveFilePicker){
+    try{
+      const handle=await window.showSaveFilePicker({
+        suggestedName:filename,
+        types:[{description:'ZIP 压缩包',accept:{'application/zip':['.zip']}}]
+      });
+      const writable=await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return;
+    }catch(err){
+      // 用户取消选择则静默退出；其他错误走 fallback
+      if(err&&err.name==='AbortError')return;
+    }
+  }
+  // fallback：触发浏览器下载
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=filename;
+  a.style.display='none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{
+    URL.revokeObjectURL(url);
+    a.remove();
+  },60000);
+}
+
+document.getElementById('exportBtn').addEventListener('click',async()=>{
+  // 在异步操作前取得快照。导出只读快照，不触碰编辑器、光标、
+  // 撤销/重做栈或预览开关，因此下载不会清空或重置当前编辑。
+  const snapshot={
+    html:editors.html.value,
+    css:editors.css.value,
+    js:editors.js.value
+  };
+  setIeOpen(false);
+  if(typeof JSZip==='undefined'){
+    alert('ZIP 库未加载，请检查网络后重试');
+    return;
+  }
+  try{
+    const zip=new JSZip();
+    zip.file('index.html',snapshot.html);
+    zip.file('style.css',snapshot.css);
+    zip.file('script.js',snapshot.js);
+    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+    await downloadBlob(blob,'mini-web-editor.zip');
+  }catch(err){
+    alert('导出失败：'+(err&&err.message?err.message:String(err)));
+  }finally{
+    setIeOpen(false);
+  }
+});
+
+// 清空会将三个编辑区恢复为应用内置的初始示例，而不是留成空白。
+document.getElementById('clearBtn').addEventListener('click',()=>{
+  if(!window.confirm('确定清空当前编辑内容，并将 HTML、CSS、JavaScript 三个编辑区恢复为预设内容吗？此操作会替换当前三个编辑区的内容。'))return;
+  Object.keys(PRESET_CONTENT).forEach(key=>setEditorContent(key,PRESET_CONTENT[key]));
+  updateStats();
+  updateHistoryButtons();
+  queuePreviewRefresh();
+  setIeOpen(false);
+});
+</script>
+</body>
+</html>
