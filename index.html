@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Web Editor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#111;color:#eee;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{height:56px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid #292929}
+.brand{font-weight:650;letter-spacing:.2px}
+.actions{display:flex;gap:8px}
+button{border:1px solid #333;background:#1d1d1d;color:#eee;border-radius:7px;padding:8px 12px;cursor:pointer;font-size:12px}
+button:hover{background:#2b2b2b}
+.primary{background:#eee;color:#111;border-color:#eee}
+.primary:hover{background:#d8d8d8}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.tabs{height:44px;display:flex;align-items:stretch;gap:4px;padding:0 12px;border-bottom:1px solid #292929}
+.tab{border:0;border-radius:0;background:transparent;color:#888;padding:0 16px;border-bottom:2px solid transparent}
+.tab.active{color:#fff;border-bottom-color:#eee;background:#191919}
+.tab-tools{margin-left:auto;display:flex;align-items:center;gap:3px;padding-left:8px}
+.tool-divider{width:1px;height:18px;background:#333;margin:0 5px}
+.icon-btn{width:34px;height:34px;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#999;border-radius:6px}
+.icon-btn:hover{background:#252525;color:#fff}
+.icon-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.editor-wrap{flex:1;min-height:0;display:flex;flex-direction:column}
+.editor-label{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;color:#777;font-size:11px;letter-spacing:.6px}
+textarea{flex:1;width:100%;resize:none;border:0;outline:0;background:#151515;color:#ddd;padding:16px 18px;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}
+footer{height:28px;flex-shrink:0;border-top:1px solid #292929;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#777;font-size:11px}
+@media(max-width:600px){header{padding:0 10px}.brand{font-size:13px}.actions{gap:5px}button{padding:7px 9px}.tabs{padding:0 5px;gap:1px}.tab{padding:0 10px}.tab-tools{gap:0;padding-left:2px}.icon-btn{width:30px;height:32px}.tool-divider{margin:0 2px}textarea{padding:13px;font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">◈ &nbsp;Mini Web Editor</div>
+  <div class="actions">
+    <button class="primary" id="preview">▶ 预览</button>
+  </div>
+</header>
+<main>
+  <nav class="tabs">
+    <button class="tab active" data-tab="html">HTML</button>
+    <button class="tab" data-tab="css">CSS</button>
+    <button class="tab" data-tab="js">JavaScript</button>
+    <div class="tab-tools" aria-label="编辑操作">
+      <span class="tool-divider" aria-hidden="true"></span>
+      <button class="icon-btn" id="undoBtn" type="button" title="撤销" aria-label="撤销">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14h-1"/></svg>
+      </button>
+      <button class="icon-btn" id="redoBtn" type="button" title="重做" aria-label="重做">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0 0 14h1"/></svg>
+      </button>
+      <button class="icon-btn" id="copyBtn" type="button" title="复制" aria-label="复制">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+      <button class="icon-btn" id="pasteBtn" type="button" title="粘贴" aria-label="粘贴">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 11h6M9 15h6"/></svg>
+      </button>
+    </div>
+  </nav>
+  <section class="editor-wrap">
+        <textarea id="htmlEditor" spellcheck="false"><div class="card">
+  <h1>你好，世界 👋</h1>
+  <p>这是一个网页 App。</p>
+  <button id="helloBtn">点击试试</button>
+</div></textarea>
+    <textarea id="cssEditor" spellcheck="false" hidden>body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: sans-serif;
+  background: #f3f4f6;
+}
+
+.card {
+  padding: 32px;
+  border-radius: 16px;
+  background: white;
+  text-align: center;
+  box-shadow: 0 8px 30px #0001;
+}
+
+button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #111;
+  color: white;
+  cursor: pointer;
+}</textarea>
+    <textarea id="jsEditor" spellcheck="false" hidden>document.getElementById("helloBtn").addEventListener("click", () => {
+  alert("运行成功！");
+});</textarea>
+  </section>
+</main>
+<footer><span>HTML · CSS · JavaScript</span><span id="hint">三个独立编辑区 · 本地运行</span></footer>
+<script>
+const editors={html:document.getElementById('htmlEditor'),css:document.getElementById('cssEditor'),js:document.getElementById('jsEditor')};
+const names={html:'HTML 编辑区',css:'CSS 编辑区',js:'JavaScript 编辑区'};
+let active='html';
+document.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{
+  active=tab.dataset.tab;
+  Object.keys(editors).forEach(key=>editors[key].hidden=key!==active);
+  document.querySelectorAll('.tab').forEach(item=>item.classList.toggle('active',item===tab));
+  
+}));
+function buildPage(){
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+${editors.css.value}
+</style>
+</head>
+<body>
+${editors.html.value}
+<script>
+${editors.js.value}
+<\/script>
+</body>
+</html>`;
+}
+const currentEditor=()=>editors[active];
+document.getElementById('undoBtn').addEventListener('click',()=>{
+  const editor=currentEditor(); editor.focus(); document.execCommand('undo');
+});
+document.getElementById('redoBtn').addEventListener('click',()=>{
+  const editor=currentEditor(); editor.focus(); document.execCommand('redo');
+});
+document.getElementById('copyBtn').addEventListener('click',async()=>{
+  const editor=currentEditor();
+  const selected=editor.value.slice(editor.selectionStart,editor.selectionEnd);
+  if(!selected) return;
+  try { await navigator.clipboard.writeText(selected); }
+  catch { editor.focus(); document.execCommand('copy'); }
+});
+document.getElementById('pasteBtn').addEventListener('click',async()=>{
+  const editor=currentEditor();
+  try {
+    const value=await navigator.clipboard.readText();
+    editor.focus();
+    editor.setRangeText(value,editor.selectionStart,editor.selectionEnd,'end');
+    editor.dispatchEvent(new Event('input',{bubbles:true}));
+  } catch {
+    editor.focus(); document.execCommand('paste');
+  }
+});
+document.getElementById('preview').addEventListener('click',()=>{
+  const blob=new Blob([buildPage()],{type:'text/html'});
+  const url=URL.createObjectURL(blob);
+  window.open(url,'_blank');
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+});
+Object.values(editors).forEach(editor=>{
+  editor.addEventListener('keydown',e=>{
+    if(e.key==='Tab'){
+      e.preventDefault();
+      const start=editor.selectionStart,end=editor.selectionEnd;
+      editor.setRangeText('  ',start,end,'end');
+    }
+  });
+});
+</script>
+</body>
+</html>
